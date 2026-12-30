@@ -4,75 +4,74 @@ import pandas as pd
 
 st.title("Stock Market Intelligence Platform")
 
-
-
+stock_map = {
+    "Reliance Industries": "RELIANCE.NS",
+    "HDFC Bank": "HDFCBANK.NS",
+    "Bharti Airtel": "BHARTIARTL.NS",
+    "ICICI Bank": "ICICIBANK.NS",
+    "State Bank of India (SBI)": "SBIN.NS",
+    "TCS": "TCS.NS",
+    "Bajaj Finance": "BAJFINANCE.NS",
+    "Larsen & Toubro": "LT.NS",
+    "LIC": "LICI.NS",
+    "Kotak Mahindra Bank": "KOTAKBANK.NS",
+    "Hindustan Unilever": "HINDUNILVR.NS",
+    "Sun Pharma": "SUNPHARMA.NS",
+    "Infosys": "INFY.NS",
+    "Axis Bank": "AXISBANK.NS",
+    "Mahindra & Mahindra": "M&M.NS"
+}
 
 stock_name = st.selectbox(
     "Select Stock",
-    ["Reliance", "TCS", "Infosys", "HDFC Bank"]
+    list(stock_map.keys())
 )
-
-
-
-
-stock_map = {
-    "Reliance": "RELIANCE.NS",
-    "TCS": "TCS.NS",
-    "Infosys": "INFY.NS",
-    "HDFC Bank": "HDFCBANK.NS"
-}
 
 ticker = stock_map[stock_name]
 
 data = yf.Ticker(ticker).history(period="1y")
-latest_price = data["Close"].iloc[-1]
 
-st.metric(
-    "Current Price",
-    f"₹{latest_price:.2f}"
-)
+if data.empty or len(data) < 30:
+    st.error(f"Could not load enough historical data for {stock_name} ({ticker}). Please try again later.")
+    st.stop()
+
 # Current values
 current_price = data["Close"].iloc[-1]
 previous_price = data["Close"].iloc[-2]
-
 change_percent = ((current_price - previous_price) / previous_price) * 100
-
 volume = data["Volume"].iloc[-1]
-
 trend = "Bullish" if current_price > previous_price else "Bearish"
 
-
+st.metric(
+    "Current Price",
+    f"₹{current_price:.2f}"
+)
 
 st.subheader(f"{stock_name} Stock Data")
 st.dataframe(data.tail())
 
 st.subheader("Closing Price Chart")
 st.line_chart(data["Close"])
+
 st.subheader("Analysis")
-
-daily_return = (
-    (data["Close"].iloc[-1] - data["Close"].iloc[-2])
-    / data["Close"].iloc[-2]
-) * 100
-
+daily_return = ((current_price - previous_price) / previous_price) * 100
 st.write(f"Daily Return: {daily_return:.2f}%")
+
+# Moving Averages
 st.subheader("50-Day Moving Average")
-
 data["MA50"] = data["Close"].rolling(window=50).mean()
-
 st.line_chart(data[["Close", "MA50"]])
+
 st.subheader("200-Day Moving Average")
-
 data["MA200"] = data["Close"].rolling(window=200).mean()
-
 st.line_chart(data[["Close", "MA200"]])
-latest_price = data["Close"].iloc[-1]
+
 ma200 = data["MA200"].iloc[-1]
 
-
-
+# =========================
+# RSI ANALYSIS
+# =========================
 delta = data["Close"].diff()
-
 gain = delta.where(delta > 0, 0)
 loss = -delta.where(delta < 0, 0)
 
@@ -80,7 +79,6 @@ avg_gain = gain.rolling(window=14).mean()
 avg_loss = loss.rolling(window=14).mean()
 
 rs = avg_gain / avg_loss
-
 data["RSI"] = 100 - (100 / (1 + rs))
 latest_rsi = data["RSI"].iloc[-1]
 
@@ -94,17 +92,13 @@ else:
 st.subheader("RSI Analysis")
 st.metric("RSI", f"{latest_rsi:.2f}")
 st.write("Status:", status)
+
 # =========================
 # VOLATILITY ANALYSIS
 # =========================
-
-# Calculate Daily Returns
 data["Daily_Return"] = data["Close"].pct_change()
-
-# Calculate Volatility (%)
 volatility = data["Daily_Return"].std() * 100
 
-# Determine Risk Level
 if volatility < 1:
     vol_status = "Low"
 elif volatility < 2:
@@ -112,54 +106,49 @@ elif volatility < 2:
 else:
     vol_status = "High"
 
-# Display Results
 st.subheader("Volatility Analysis")
-
 st.metric(
     label="Volatility (%)",
     value=f"{volatility:.2f}%"
 )
 
-# Risk Status
 if vol_status == "Low":
     st.success(f"🟢 Low Volatility ({volatility:.2f}%)")
-
 elif vol_status == "Medium":
     st.warning(f"🟡 Medium Volatility ({volatility:.2f}%)")
-
 else:
     st.error(f"🔴 High Volatility ({volatility:.2f}%)")
 
-# Daily Returns Chart
 st.subheader("Daily Returns Trend")
 st.line_chart(data["Daily_Return"])
 
-# Insights
 st.subheader("Volatility Insight")
-
 if volatility < 1:
     st.write(
         "The stock shows relatively stable price movement with lower risk and smaller day-to-day fluctuations."
     )
-
 elif volatility < 2:
     st.write(
         "The stock exhibits moderate fluctuations and balanced risk characteristics."
     )
-
 else:
     st.write(
         "The stock experiences significant price swings and may be considered high risk."
     )
-    st.subheader("📊 Automated Insights")
+
+# =========================
+# AUTOMATED INSIGHTS
+# =========================
+st.subheader("📊 Automated Insights")
 
 insights = []
 
 # Trend Insight
-if latest_price > ma200:
-    insights.append("📈 Bullish trend detected (Price above MA200)")
-else:
-    insights.append("📉 Bearish trend detected (Price below MA200)")
+if pd.notna(ma200):
+    if current_price > ma200:
+        insights.append("📈 Bullish trend detected (Price above MA200)")
+    else:
+        insights.append("📉 Bearish trend detected (Price below MA200)")
 
 # RSI Insight
 if latest_rsi > 70:
@@ -168,9 +157,6 @@ elif latest_rsi < 30:
     insights.append("🟢 RSI indicates Oversold conditions")
 else:
     insights.append("RSI is in a healthy range")
-
-# Volatility Insight
-
 
 # Monthly Performance
 monthly_return = (
@@ -188,15 +174,17 @@ avg_volume = data["Volume"].mean()
 latest_volume = data["Volume"].iloc[-1]
 
 if latest_volume > avg_volume:
-    insights.append(" Trading volume is above average")
+    insights.append("Trading volume is above average")
 else:
-    insights.append(" Trading volume is below average")
+    insights.append("Trading volume is below average")
 
-# Display Insights
 for insight in insights:
     st.write(insight)
-st.header("MARKET STATUS")
 
+# =========================
+# MARKET STATUS
+# =========================
+st.header("MARKET STATUS")
 st.write(f"Current Price: ₹{current_price:.2f}")
 st.write(f"Today's Change: {change_percent:.2f}%")
 st.write(f"Market Trend: {trend}")
